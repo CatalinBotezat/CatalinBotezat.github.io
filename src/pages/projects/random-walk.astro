@@ -93,13 +93,24 @@ import Base from '../../layouts/Base.astro';
         $('pathCaption').textContent = d === 1
           ? 'One walker, first 3,000 steps: position (vertical) over time (horizontal). Pink dot = home.'
           : `One walker, first 3,000 steps${d === 3 ? ' (x–y projection)' : ''}. Pink dot = home.`;
-        let returned = 0;
-        for (let i = 0; i < walkers; i++) if (walk(d, steps, false).returnedAt) returned++;
-        const frac = returned / walkers;
-        $('result').textContent = `${(frac * 100).toFixed(1)}% came home`;
-        $('detail').textContent = `${returned} of ${walkers} walkers returned to the origin within ${steps.toLocaleString()} steps.`;
-        $('theory').textContent = THEORY[d];
-        runBtn.disabled = false; runBtn.textContent = 'Run simulation';
+        let returned = 0, done = 0;
+        const batch = () => {
+          const until = performance.now() + 30;
+          while (done < walkers && performance.now() < until) {
+            if (walk(d, steps, false).returnedAt) returned++;
+            done++;
+          }
+          $('result').textContent = `${((returned / done) * 100).toFixed(1)}% came home`;
+          $('detail').textContent = `${returned} of ${done} walkers returned to the origin within ${steps.toLocaleString()} steps.`;
+          if (done < walkers) {
+            runBtn.textContent = `Running… ${Math.round((done / walkers) * 100)}%`;
+            setTimeout(batch, 0);
+            return;
+          }
+          $('theory').textContent = THEORY[d];
+          runBtn.disabled = false; runBtn.textContent = 'Run simulation';
+        };
+        batch();
       }, 20);
     }
     runBtn.addEventListener('click', run);
