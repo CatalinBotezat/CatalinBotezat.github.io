@@ -60,7 +60,7 @@ import Base from '../../layouts/Base.astro';
       for (let n = 1; n <= maxSteps; n++) {
         pos[Math.floor(Math.random() * d)] += Math.random() < 0.5 ? -1 : 1;
         if (record) trail.push([pos[0], d === 1 ? n : pos[1]]);
-        if (pos.every((x) => x === 0)) return { returnedAt: n, trail };
+        if (!record && pos.every((x) => x === 0)) return { returnedAt: n, trail };
       }
       return { returnedAt: 0, trail };
     }
@@ -88,11 +88,11 @@ import Base from '../../layouts/Base.astro';
       const steps = Math.min(100000, Math.max(100, Number(stepsEl.value) || 10000));
       runBtn.disabled = true; runBtn.textContent = 'Running…';
       setTimeout(() => {
-        const sample = walk(d, Math.min(steps, 5000), true);
+        const sample = walk(d, Math.min(steps, 3000), true);
         draw(sample.trail, d);
         $('pathCaption').textContent = d === 1
-          ? 'One walker: position (vertical) over time (horizontal). Pink dot = home.'
-          : `One walker${d === 3 ? ' (x–y projection)' : ''}. Pink dot = home.`;
+          ? 'One walker, first 3,000 steps: position (vertical) over time (horizontal). Pink dot = home.'
+          : `One walker, first 3,000 steps${d === 3 ? ' (x–y projection)' : ''}. Pink dot = home.`;
         let returned = 0;
         for (let i = 0; i < walkers; i++) if (walk(d, steps, false).returnedAt) returned++;
         const frac = returned / walkers;
