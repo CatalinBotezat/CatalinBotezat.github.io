@@ -1,0 +1,118 @@
+---
+import Base from '../../layouts/Base.astro';
+---
+<Base title="Will the Walker Come Home?" description="An interactive simulation of Pólya's random walk theorem.">
+  <h1>Will the Walker Come Home?</h1>
+  <p class="tagline">An interactive companion to my <a href="/presentations">Eton talk</a> on random walks.</p>
+  <p>A walker starts at the origin and takes unit steps in a random axis direction. Pólya (1921) proved that in 1 and 2 dimensions the walker returns home with probability 1, but in 3 dimensions only with probability ≈ 0.3405. Run the simulation and see it for yourself.</p>
+
+  <div class="card rw-controls">
+    <label>Dimension
+      <select id="dim"><option value="1">1D (line)</option><option value="2" selected>2D (plane)</option><option value="3">3D (space)</option></select>
+    </label>
+    <label>Walkers <input id="walkers" type="number" min="10" max="5000" step="10" value="1000" /></label>
+    <label>Max steps <input id="steps" type="number" min="100" max="100000" step="100" value="10000" /></label>
+    <button id="run" type="button">Run simulation</button>
+  </div>
+
+  <div class="rw-grid">
+    <figure class="card">
+      <canvas id="path" width="400" height="400" aria-label="Path of one random walker"></canvas>
+      <figcaption class="meta" id="pathCaption">Path of one walker (2D projection).</figcaption>
+    </figure>
+    <div class="card">
+      <h3>Results</h3>
+      <p id="result" class="rw-big">—</p>
+      <p class="meta" id="detail">Press “Run simulation”.</p>
+      <p class="meta" id="theory"></p>
+    </div>
+  </div>
+
+  <h2>Why it happens</h2>
+  <p>The expected number of visits to the origin is the sum over n of <em>P(at home after n steps)</em>, and that probability decays like <em>n<sup>−d/2</sup></em>. The sum diverges for <em>d ≤ 2</em> (the walker returns infinitely often) and converges for <em>d ≥ 3</em> (it eventually drifts away for good). With a finite step budget, the 2D estimate creeps toward 1 very slowly — try raising “Max steps”.</p>
+
+  <style>
+    .rw-controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; font-family: -apple-system, "Segoe UI", sans-serif; font-size: .9rem; }
+    .rw-controls label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+    .rw-controls input, .rw-controls select { font: inherit; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); color: var(--ink); width: 9rem; }
+    .rw-controls button { font: inherit; font-weight: 600; padding: 8px 16px; border: 0; border-radius: 6px; background: var(--accent); color: var(--bg); cursor: pointer; }
+    .rw-controls button:disabled { opacity: .6; cursor: wait; }
+    .rw-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 640px) { .rw-grid { grid-template-columns: 1fr; } }
+    .rw-grid figure { margin: 0 0 16px; }
+    #path { width: 100%; height: auto; display: block; border-radius: 4px; background: var(--bg); }
+    .rw-big { font: 700 2.6rem/1.1 -apple-system, "Segoe UI", sans-serif; color: var(--accent); margin: .6rem 0; }
+  </style>
+
+  <script>
+    const THEORY: Record<number, string> = {
+      1: 'Theory: returns with probability 1 (recurrent).',
+      2: 'Theory: returns with probability 1 (recurrent), but slowly.',
+      3: 'Theory: returns with probability ≈ 0.3405 (transient).',
+    };
+    const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+    const dimEl = $<HTMLSelectElement>('dim'), walkersEl = $<HTMLInputElement>('walkers'), stepsEl = $<HTMLInputElement>('steps');
+    const runBtn = $<HTMLButtonElement>('run'), canvas = $<HTMLCanvasElement>('path');
+
+    function walk(d: number, maxSteps: number, record: boolean) {
+      const pos = new Int32Array(d);
+      const trail: number[][] = record ? [[0, 0]] : [];
+      for (let n = 1; n <= maxSteps; n++) {
+        pos[Math.floor(Math.random() * d)] += Math.random() < 0.5 ? -1 : 1;
+        if (record) trail.push([pos[0], d === 1 ? n : pos[1]]);
+        if (!record && pos.every((x) => x === 0)) return { returnedAt: n, trail };
+      }
+      return { returnedAt: 0, trail };
+    }
+
+    function draw(trail: number[][], d: number) {
+      const ctx = canvas.getContext('2d')!;
+      const css = getComputedStyle(document.documentElement);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (d === 1) trail = trail.map(([x, n]) => [n, x]);
+      const xs = trail.map((p) => p[0]), ys = trail.map((p) => p[1]);
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      const pad = 16, span = Math.max(maxX - minX, maxY - minY, 1);
+      const s = (canvas.width - 2 * pad) / span;
+      const tx = (x: number) => pad + (x - minX) * s, ty = (y: number) => pad + (y - minY) * s;
+      ctx.strokeStyle = css.getPropertyValue('--accent'); ctx.lineWidth = 1; ctx.globalAlpha = 0.7;
+      ctx.beginPath(); ctx.moveTo(tx(trail[0][0]), ty(trail[0][1]));
+      for (const [x, y] of trail) ctx.lineTo(tx(x), ty(y));
+      ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.fillStyle = '#e0457b'; ctx.beginPath(); ctx.arc(tx(trail[0][0]), ty(trail[0][1]), 5, 0, 2 * Math.PI); ctx.fill();
+    }
+
+    function run() {
+      const d = Number(dimEl.value);
+      const walkers = Math.min(5000, Math.max(10, Number(walkersEl.value) || 1000));
+      const steps = Math.min(100000, Math.max(100, Number(stepsEl.value) || 10000));
+      runBtn.disabled = true; runBtn.textContent = 'Running…';
+      setTimeout(() => {
+        const sample = walk(d, Math.min(steps, 3000), true);
+        draw(sample.trail, d);
+        $('pathCaption').textContent = d === 1
+          ? 'One walker, first 3,000 steps: position (vertical) over time (horizontal). Pink dot = home.'
+          : `One walker, first 3,000 steps${d === 3 ? ' (x–y projection)' : ''}. Pink dot = home.`;
+        let returned = 0, done = 0;
+        const batch = () => {
+          const until = performance.now() + 30;
+          while (done < walkers && performance.now() < until) {
+            if (walk(d, steps, false).returnedAt) returned++;
+            done++;
+          }
+          $('result').textContent = `${((returned / done) * 100).toFixed(1)}% came home`;
+          $('detail').textContent = `${returned} of ${done} walkers returned to the origin within ${steps.toLocaleString()} steps.`;
+          if (done < walkers) {
+            runBtn.textContent = `Running… ${Math.round((done / walkers) * 100)}%`;
+            setTimeout(batch, 0);
+            return;
+          }
+          $('theory').textContent = THEORY[d];
+          runBtn.disabled = false; runBtn.textContent = 'Run simulation';
+        };
+        batch();
+      }, 20);
+    }
+    runBtn.addEventListener('click', run);
+  </script>
+</Base>
